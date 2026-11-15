@@ -96,21 +96,35 @@ async function testProfileAndAuth() {
     const mismatchData = await mismatchRes.json();
     console.log('Mismatch confirm response (Expected 400):', mismatchRes.status, mismatchData.error);
 
-    // Case C: Weak new password
-    const weakRes = await fetch(`${BASE_URL}/api/auth/change-password`, {
-        method: 'PATCH',
-        headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({
-            old_password: initialPass,
-            new_password: 'weak',
-            confirm_new_password: 'weak'
-        })
-    });
-    const weakData = await weakRes.json();
-    console.log('Weak new password response (Expected 400):', weakRes.status, weakData.error);
+    // Case C: Weak new passwords testing the exact password rules
+    const invalidPasswords = [
+        { pwd: 'weak', label: 'Too short (<8 chars)' },
+        { pwd: 'Pass word1!', label: 'Contains spaces' },
+        { pwd: 'Password1234', label: 'Missing special symbol' },
+        { pwd: 'password123!', label: 'Missing uppercase' },
+        { pwd: 'PASSWORD123!', label: 'Missing lowercase' },
+        { pwd: 'Password!!!!', label: 'Missing digit' }
+    ];
+
+    for (const testCase of invalidPasswords) {
+        const testRes = await fetch(`${BASE_URL}/api/auth/change-password`, {
+            method: 'PATCH',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({
+                old_password: initialPass,
+                new_password: testCase.pwd,
+                confirm_new_password: testCase.pwd
+            })
+        });
+        const testData = await testRes.json();
+        console.log(`Invalid password [${testCase.label}] response (Expected 400):`, testRes.status, testData.error);
+        if (testRes.status !== 400) {
+            throw new Error(`Expected 400 for ${testCase.label}, got ${testRes.status}`);
+        }
+    }
 
     // 5. Successful password change
     const newPass = 'NewBrandPassword2026!';
