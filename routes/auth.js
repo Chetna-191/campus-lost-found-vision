@@ -58,13 +58,8 @@ router.post('/signup', signupLimiter, async (req, res) => {
             });
         }
 
-        // 2. Validate password complexity and reject weak/predictable passwords
-        const passValidation = validatePasswordSecurity(password, {
-            reg_no: trimmedRegNo,
-            first_name: trimmedFirstName,
-            last_name: trimmedLastName
-        });
-
+        // 2. Validate password complexity using shared helper
+        const passValidation = validatePasswordSecurity(password);
         if (!passValidation.valid) {
             return res.status(400).json({ error: passValidation.error });
         }
@@ -278,12 +273,7 @@ router.post('/reset-password', otpLimiter, async (req, res) => {
         }
 
         // Validate password security
-        const passValidation = validatePasswordSecurity(new_password, {
-            reg_no: user.reg_no,
-            first_name: user.first_name,
-            last_name: user.last_name
-        });
-
+        const passValidation = validatePasswordSecurity(new_password);
         if (!passValidation.valid) {
             return res.status(400).json({ error: passValidation.error });
         }
@@ -580,12 +570,7 @@ router.patch('/change-password', verifyToken, async (req, res) => {
         }
 
         // Validate new password security
-        const passValidation = validatePasswordSecurity(new_password, {
-            reg_no: user.reg_no,
-            first_name: user.first_name,
-            last_name: user.last_name
-        });
-
+        const passValidation = validatePasswordSecurity(new_password);
         if (!passValidation.valid) {
             return res.status(400).json({ error: passValidation.error });
         }

@@ -8,78 +8,41 @@ const bcrypt = require('bcryptjs');
 const nodemailer = require('nodemailer');
 const supabase = require('./db');
 
-/**
- * Common weak password blacklist
- */
-const COMMON_PASSWORDS = new Set([
-    'password',
-    'password123',
-    'password123!',
-    'admin123',
-    'admin123!',
-    '12345678',
-    '123456789',
-    'qwerty123',
-    'qwerty123!',
-    'campus123',
-    'campus123!',
-    'welcome123',
-    'welcome123!',
-    'pass@123',
-    'password@1',
-    'srmist123',
-    'student123'
-]);
+// Strict password regex: at least 1 lowercase, 1 uppercase, 1 digit, 1 special symbol (not alphanumeric or space), 8-64 chars
+const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9\s]).{8,64}$/;
 
 /**
- * Validates password against complexity, common dictionary, and user attributes
+ * Validates password against the strict campus password rule:
+ * - At least 8 characters, maximum 64 characters
+ * - At least one uppercase letter [A-Z]
+ * - At least one lowercase letter [a-z]
+ * - At least one digit [0-9]
+ * - At least one special symbol [^A-Za-z0-9\s] (any character not letter, digit or space)
+ * - No spaces allowed
+ * Uses regex: /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9\s]).{8,64}$/
  */
-function validatePasswordSecurity(password, userDetails = {}) {
+function validatePasswordSecurity(password, _unused = {}) {
     if (!password || typeof password !== 'string') {
-        return { valid: false, error: 'Password is required' };
+        return { valid: false, error: 'Password is required.' };
+    }
+
+    if (/\s/.test(password)) {
+        return { valid: false, error: 'Password must not contain spaces.' };
     }
 
     if (password.length < 8) {
-        return { valid: false, error: 'Password must be at least 8 characters long' };
+        return { valid: false, error: 'Password must be at least 8 characters long.' };
     }
 
-    // Must have uppercase, lowercase, digit, special character
-    const complexityRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*])[A-Za-z\d!@#$%^&*]{8,}$/;
-    if (!complexityRegex.test(password)) {
+    if (password.length > 64) {
+        return { valid: false, error: 'Password must not exceed 64 characters.' };
+    }
+
+    if (!PASSWORD_REGEX.test(password)) {
         return {
             valid: false,
-            error: 'Password must contain at least 1 uppercase letter, 1 lowercase letter, 1 number, and 1 special character (!@#$%^&*).'
+            error: 'Password must contain at least one uppercase letter, one lowercase letter, one digit, and one special symbol.'
         };
-    }
-
-    const lowerPassword = password.toLowerCase();
-
-    // Check common password blacklist
-    if (COMMON_PASSWORDS.has(lowerPassword)) {
-        return { valid: false, error: 'Password is too common or easily guessed. Please choose a stronger password.' };
-    }
-
-    // Reject password if it contains the student registration number
-    if (userDetails.reg_no && userDetails.reg_no.length >= 4) {
-        const lowerReg = userDetails.reg_no.toLowerCase();
-        if (lowerPassword.includes(lowerReg)) {
-            return { valid: false, error: 'Password must not contain your registration number.' };
-        }
-    }
-
-    // Reject password if it contains student's first or last name
-    if (userDetails.first_name && userDetails.first_name.trim().length >= 3) {
-        const lowerFirst = userDetails.first_name.trim().toLowerCase();
-        if (lowerPassword.includes(lowerFirst)) {
-            return { valid: false, error: 'Password must not contain your first name.' };
-        }
-    }
-
-    if (userDetails.last_name && userDetails.last_name.trim().length >= 3) {
-        const lowerLast = userDetails.last_name.trim().toLowerCase();
-        if (lowerPassword.includes(lowerLast)) {
-            return { valid: false, error: 'Password must not contain your last name.' };
-        }
     }
 
     return { valid: true };
