@@ -283,6 +283,47 @@
     line-height: 1.45;
   }
 
+  .pwd-checklist {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 8px;
+    margin-top: 8px;
+    padding: 8px 10px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    font-size: 11px;
+  }
+  .pwd-rule {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: #64748b;
+    transition: color 0.15s ease;
+  }
+  .pwd-rule.passed {
+    color: #16a34a;
+    font-weight: 500;
+  }
+  .pwd-rule .icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #e2e8f0;
+    color: #94a3b8;
+    font-size: 9px;
+    font-weight: bold;
+    line-height: 1;
+    flex-shrink: 0;
+  }
+  .pwd-rule.passed .icon {
+    background: #dcfce7;
+    color: #16a34a;
+  }
+
   @media (max-width:760px){
     .card{ flex-direction:column; }
     .illustration{ min-height:180px; padding:28px 24px; }
@@ -380,7 +421,14 @@
             <div class="field">
               <label for="signupPassword">Password</label>
               <input type="password" id="signupPassword" placeholder="••••••••" required autocomplete="new-password">
-              <div class="hint" id="signupPasswordHint">Min 8 chars: 1 upper, 1 lower, 1 number, 1 symbol (!@#$%^&*)</div>
+              <div class="pwd-checklist" id="signupPwdChecklist">
+                <div class="pwd-rule" id="rule-signup-len"><span class="icon">○</span> 8–64 characters</div>
+                <div class="pwd-rule" id="rule-signup-upper"><span class="icon">○</span> Uppercase letter (A-Z)</div>
+                <div class="pwd-rule" id="rule-signup-lower"><span class="icon">○</span> Lowercase letter (a-z)</div>
+                <div class="pwd-rule" id="rule-signup-digit"><span class="icon">○</span> Number (0-9)</div>
+                <div class="pwd-rule" id="rule-signup-sym"><span class="icon">○</span> Special symbol</div>
+                <div class="pwd-rule" id="rule-signup-space"><span class="icon">○</span> No spaces</div>
+              </div>
             </div>
 
             <div class="row-flex">
@@ -449,7 +497,14 @@
             <div class="field">
               <label for="resetNewPass">New Password</label>
               <input type="password" id="resetNewPass" placeholder="••••••••" required>
-              <div class="hint">Must meet campus security standards</div>
+              <div class="pwd-checklist" id="resetPwdChecklist">
+                <div class="pwd-rule" id="rule-reset-len"><span class="icon">○</span> 8–64 characters</div>
+                <div class="pwd-rule" id="rule-reset-upper"><span class="icon">○</span> Uppercase letter (A-Z)</div>
+                <div class="pwd-rule" id="rule-reset-lower"><span class="icon">○</span> Lowercase letter (a-z)</div>
+                <div class="pwd-rule" id="rule-reset-digit"><span class="icon">○</span> Number (0-9)</div>
+                <div class="pwd-rule" id="rule-reset-sym"><span class="icon">○</span> Special symbol</div>
+                <div class="pwd-rule" id="rule-reset-space"><span class="icon">○</span> No spaces</div>
+              </div>
             </div>
 
             <div class="field">
@@ -527,15 +582,46 @@ signupRegInput.addEventListener('input', () => {
   signupRegHint.classList.toggle('error', !valid && val.length > 0);
 });
 
+// ============ SHARED PASSWORD VALIDATION & LIVE CHECKLIST ============
+const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9\s]).{8,64}$/;
+
+function updatePasswordChecklist(val, prefix) {
+  const rules = {
+    len: val.length >= 8 && val.length <= 64,
+    upper: /[A-Z]/.test(val),
+    lower: /[a-z]/.test(val),
+    digit: /\d/.test(val),
+    sym: /[^A-Za-z0-9\s]/.test(val),
+    space: !/\s/.test(val) && val.length > 0
+  };
+
+  for (const [key, passed] of Object.entries(rules)) {
+    const el = document.getElementById(`rule-${prefix}-${key}`);
+    if (el) {
+      el.classList.toggle('passed', passed);
+      const icon = el.querySelector('.icon');
+      if (icon) icon.textContent = passed ? '✓' : '○';
+    }
+  }
+
+  return rules.len && rules.upper && rules.lower && rules.digit && rules.sym && rules.space && PASSWORD_REGEX.test(val);
+}
+
 // Live validation for password on Signup
 const signupPasswordInput = document.getElementById('signupPassword');
-const signupPasswordHint = document.getElementById('signupPasswordHint');
-signupPasswordInput.addEventListener('input', () => {
-  const val = signupPasswordInput.value;
-  const passRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*])[A-Za-z\d!@#$%^&*]{8,}$/;
-  const valid = passRegex.test(val);
-  signupPasswordHint.classList.toggle('error', !valid && val.length > 0);
-});
+if (signupPasswordInput) {
+  signupPasswordInput.addEventListener('input', () => {
+    updatePasswordChecklist(signupPasswordInput.value, 'signup');
+  });
+}
+
+// Live validation for password on Reset Form
+const resetPasswordInput = document.getElementById('resetNewPass');
+if (resetPasswordInput) {
+  resetPasswordInput.addEventListener('input', () => {
+    updatePasswordChecklist(resetPasswordInput.value, 'reset');
+  });
+}
 
 // ============ LOGIN ============
 async function handleLogin(e) {
@@ -613,9 +699,13 @@ async function handleSignup(e) {
     return;
   }
 
-  const passRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*])[A-Za-z\d!@#$%^&*]{8,}$/;
-  if (!passRegex.test(password)) {
-    showAlert('signupAlert', 'Password must be at least 8 chars with 1 uppercase, 1 lowercase, 1 number, and 1 special symbol.');
+  if (/\s/.test(password)) {
+    showAlert('signupAlert', 'Password must not contain spaces.');
+    return;
+  }
+
+  if (!PASSWORD_REGEX.test(password)) {
+    showAlert('signupAlert', 'Password must be 8-64 characters and contain at least 1 uppercase letter, 1 lowercase letter, 1 number, and 1 special symbol.');
     return;
   }
 
@@ -777,6 +867,16 @@ async function handleResetPassword(e) {
 
   if (new_password !== confirm_password) {
     showAlert('forgotAlert', 'New passwords do not match.');
+    return;
+  }
+
+  if (/\s/.test(new_password)) {
+    showAlert('forgotAlert', 'Password must not contain spaces.');
+    return;
+  }
+
+  if (!PASSWORD_REGEX.test(new_password)) {
+    showAlert('forgotAlert', 'Password must be 8-64 characters and contain at least 1 uppercase letter, 1 lowercase letter, 1 number, and 1 special symbol.');
     return;
   }
 
