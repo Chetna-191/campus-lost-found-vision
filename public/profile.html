@@ -328,6 +328,47 @@
     line-height:1.45;
   }
 
+  .pwd-checklist {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 4px 8px;
+    margin-top: 8px;
+    padding: 8px 10px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    font-size: 11px;
+  }
+  .pwd-rule {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: #64748b;
+    transition: color 0.15s ease;
+  }
+  .pwd-rule.passed {
+    color: #16a34a;
+    font-weight: 500;
+  }
+  .pwd-rule .icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #e2e8f0;
+    color: #94a3b8;
+    font-size: 9px;
+    font-weight: bold;
+    line-height: 1;
+    flex-shrink: 0;
+  }
+  .pwd-rule.passed .icon {
+    background: #dcfce7;
+    color: #16a34a;
+  }
+
   /* BUTTONS */
   .btn-primary{
     background:var(--brick);
@@ -587,8 +628,13 @@
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
                 </button>
               </div>
-              <div class="pwd-hints">
-                Requirements: Minimum 8 characters, at least 1 uppercase letter, 1 lowercase letter, 1 number, and 1 special symbol (!@#$%^&amp;*).
+              <div class="pwd-checklist" id="profilePwdChecklist">
+                <div class="pwd-rule" id="rule-prof-len"><span class="icon">○</span> 8–64 characters</div>
+                <div class="pwd-rule" id="rule-prof-upper"><span class="icon">○</span> Uppercase letter (A-Z)</div>
+                <div class="pwd-rule" id="rule-prof-lower"><span class="icon">○</span> Lowercase letter (a-z)</div>
+                <div class="pwd-rule" id="rule-prof-digit"><span class="icon">○</span> Number (0-9)</div>
+                <div class="pwd-rule" id="rule-prof-sym"><span class="icon">○</span> Special symbol</div>
+                <div class="pwd-rule" id="rule-prof-space"><span class="icon">○</span> No spaces</div>
               </div>
             </div>
 
@@ -756,6 +802,38 @@ async function handleProfileSubmit(e) {
   }
 }
 
+// ============ SHARED PASSWORD VALIDATION & LIVE CHECKLIST ============
+const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9\s]).{8,64}$/;
+
+function updatePasswordChecklist(val, prefix) {
+  const rules = {
+    len: val.length >= 8 && val.length <= 64,
+    upper: /[A-Z]/.test(val),
+    lower: /[a-z]/.test(val),
+    digit: /\d/.test(val),
+    sym: /[^A-Za-z0-9\s]/.test(val),
+    space: !/\s/.test(val) && val.length > 0
+  };
+
+  for (const [key, passed] of Object.entries(rules)) {
+    const el = document.getElementById(`rule-${prefix}-${key}`);
+    if (el) {
+      el.classList.toggle('passed', passed);
+      const icon = el.querySelector('.icon');
+      if (icon) icon.textContent = passed ? '✓' : '○';
+    }
+  }
+
+  return rules.len && rules.upper && rules.lower && rules.digit && rules.sym && rules.space && PASSWORD_REGEX.test(val);
+}
+
+const newPasswordInput = document.getElementById('newPasswordInput');
+if (newPasswordInput) {
+  newPasswordInput.addEventListener('input', () => {
+    updatePasswordChecklist(newPasswordInput.value, 'prof');
+  });
+}
+
 async function handlePasswordSubmit(e) {
   e.preventDefault();
   hideBoxAlert('passwordAlert');
@@ -769,6 +847,16 @@ async function handlePasswordSubmit(e) {
 
   if (new_password !== confirm_new_password) {
     showBoxAlert('passwordAlert', 'New password and confirmation do not match.', 'error');
+    return;
+  }
+
+  if (/\s/.test(new_password)) {
+    showBoxAlert('passwordAlert', 'Password must not contain spaces.', 'error');
+    return;
+  }
+
+  if (!PASSWORD_REGEX.test(new_password)) {
+    showBoxAlert('passwordAlert', 'Password must be 8-64 characters and contain at least 1 uppercase letter, 1 lowercase letter, 1 number, and 1 special symbol.', 'error');
     return;
   }
 
@@ -795,6 +883,7 @@ async function handlePasswordSubmit(e) {
 
     showBoxAlert('passwordAlert', 'Password updated successfully!', 'success');
     document.getElementById('passwordForm').reset();
+    updatePasswordChecklist('', 'prof');
 
   } catch (err) {
     showBoxAlert('passwordAlert', err.message, 'error');
