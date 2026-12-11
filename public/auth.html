@@ -153,15 +153,15 @@
   /* RIGHT FORM PANEL */
   .form-side{
     flex:1 1 58%;
-    padding:44px 52px;
+    padding:36px 52px;
     display:flex;
     flex-direction:column;
-    justify-content:center;
+    justify-content:flex-start;
     position:relative;
     overflow-y:auto;
     max-height:92vh;
   }
-  .form-inner{ max-width:400px; margin:0 auto; width:100%; }
+  .form-inner{ max-width:400px; margin:auto; width:100%; }
   h1.form-title{
     font-family:'Cormorant Garamond', serif;
     font-weight:600;
@@ -397,7 +397,7 @@
         <!-- 2. SIGNUP PANEL -->
         <div class="panel" id="signupPanel">
           <h1 class="form-title">Register</h1>
-          <p class="text-sub">Account creation is restricted to enrolled students on the official campus roster.</p>
+          <p class="text-sub">Create your Campus Lost &amp; Found account with email verification.</p>
           <div class="alert-msg" id="signupAlert"></div>
 
           <form id="signupForm" onsubmit="handleSignup(event)">
