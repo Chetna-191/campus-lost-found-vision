@@ -84,10 +84,77 @@ async function generateAndSendOtp(email, purpose = 'verification') {
         throw new Error('Could not generate verification code. Please try again.');
     }
 
-    // Check SMTP configuration
+    const subject = purpose === 'password_reset'
+        ? 'Campus Lost & Found - Password Reset Code'
+        : 'Campus Lost & Found - Email Verification Code';
+
+    const purposeLabel = purpose === 'password_reset' ? 'Password Reset' : 'Email Verification';
+
+    const htmlContent = `
+        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 500px; margin: 0 auto; padding: 24px; border: 1px solid #e0dfd5; border-radius: 12px; background-color: #fbf8f2;">
+            <div style="text-align: center; margin-bottom: 20px;">
+                <h2 style="color: #9a1a1b; margin: 0; font-size: 24px;">Campus Lost &amp; Found</h2>
+                <p style="color: #636154; margin: 4px 0 0; font-size: 14px;">${purposeLabel}</p>
+            </div>
+            <div style="background-color: #ffffff; padding: 20px; border-radius: 8px; text-align: center; border: 1px solid #e0dfd5;">
+                <p style="margin: 0 0 12px; color: #2b2b26; font-size: 15px;">Use the 6-digit code below to complete your request:</p>
+                <div style="font-size: 32px; font-weight: bold; letter-spacing: 6px; color: #9a1a1b; padding: 12px 0;">
+                    ${otp}
+                </div>
+                <p style="margin: 12px 0 0; color: #767569; font-size: 13px;">This code is valid for <strong>10 minutes</strong>. Do not share it with anyone.</p>
+            </div>
+            <p style="text-align: center; margin-top: 18px; color: #a19f91; font-size: 12px;">If you did not request this email, please ignore it.</p>
+        </div>
+    `;
+
+    const textContent = `Your Campus Lost & Found ${purposeLabel} code is: ${otp} (valid for 10 minutes).`;
+
+    // Check Brevo HTTPS Email API first (works on Render free tier where SMTP ports are blocked)
+    const brevoApiKey = (process.env.BREVO_API_KEY || '').trim();
     const isSmtpConfigured = !!(process.env.SMTP_HOST && process.env.SMTP_USER);
 
-    if (isSmtpConfigured) {
+    if (brevoApiKey) {
+        try {
+            const fromMatch = (process.env.SMTP_FROM || '').match(/<([^>]+)>/);
+            const senderEmail = (process.env.BREVO_SENDER_EMAIL || process.env.SMTP_USER || (fromMatch ? fromMatch[1] : '')).trim();
+            if (!senderEmail) {
+                throw new Error('BREVO_SENDER_EMAIL or SMTP_USER must be set when using BREVO_API_KEY.');
+            }
+
+            const brevoRes = await fetch('https://api.brevo.com/v3/smtp/email', {
+                method: 'POST',
+                headers: {
+                    accept: 'application/json',
+                    'api-key': brevoApiKey,
+                    'content-type': 'application/json'
+                },
+                body: JSON.stringify({
+                    sender: { name: 'Campus Lost & Found', email: senderEmail },
+                    to: [{ email: cleanEmail }],
+                    subject,
+                    htmlContent,
+                    textContent
+                })
+            });
+
+            if (!brevoRes.ok) {
+                const errText = await brevoRes.text();
+                throw new Error(`Brevo API ${brevoRes.status}: ${errText}`);
+            }
+
+            console.log(`[OTP] Brevo email sent to ${cleanEmail} for ${purpose}`);
+        } catch (emailErr) {
+            console.error('[OTP] Brevo send failed:', emailErr.message);
+            if (process.env.NODE_ENV !== 'production') {
+                console.log(`\n==================================================`);
+                console.log(`[DEV OTP FALLBACK] Recipient: ${cleanEmail} | Purpose: ${purpose}`);
+                console.log(`[DEV OTP FALLBACK] 6-Digit Code: >>> ${otp} <<<`);
+                console.log(`==================================================\n`);
+            } else {
+                throw new Error('Failed to send verification email. Please contact support.');
+            }
+        }
+    } else if (isSmtpConfigured) {
         try {
             const transporter = nodemailer.createTransport({
                 host: process.env.SMTP_HOST,
@@ -99,34 +166,11 @@ async function generateAndSendOtp(email, purpose = 'verification') {
                 }
             });
 
-            const subject = purpose === 'password_reset'
-                ? 'Campus Lost & Found - Password Reset Code'
-                : 'Campus Lost & Found - Email Verification Code';
-
-            const purposeLabel = purpose === 'password_reset' ? 'Password Reset' : 'Email Verification';
-
-            const htmlContent = `
-                <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 500px; margin: 0 auto; padding: 24px; border: 1px solid #e0dfd5; border-radius: 12px; background-color: #fbf8f2;">
-                    <div style="text-align: center; margin-bottom: 20px;">
-                        <h2 style="color: #9a1a1b; margin: 0; font-size: 24px;">Campus Lost &amp; Found</h2>
-                        <p style="color: #636154; margin: 4px 0 0; font-size: 14px;">${purposeLabel}</p>
-                    </div>
-                    <div style="background-color: #ffffff; padding: 20px; border-radius: 8px; text-align: center; border: 1px solid #e0dfd5;">
-                        <p style="margin: 0 0 12px; color: #2b2b26; font-size: 15px;">Use the 6-digit code below to complete your request:</p>
-                        <div style="font-size: 32px; font-weight: bold; letter-spacing: 6px; color: #9a1a1b; padding: 12px 0;">
-                            ${otp}
-                        </div>
-                        <p style="margin: 12px 0 0; color: #767569; font-size: 13px;">This code is valid for <strong>10 minutes</strong>. Do not share it with anyone.</p>
-                    </div>
-                    <p style="text-align: center; margin-top: 18px; color: #a19f91; font-size: 12px;">If you did not request this email, please ignore it.</p>
-                </div>
-            `;
-
             await transporter.sendMail({
                 from: process.env.SMTP_FROM || `"Campus Lost & Found" <${process.env.SMTP_USER}>`,
                 to: cleanEmail,
                 subject,
-                text: `Your Campus Lost & Found ${purposeLabel} code is: ${otp} (valid for 10 minutes).`,
+                text: textContent,
                 html: htmlContent
             });
 
@@ -144,14 +188,14 @@ async function generateAndSendOtp(email, purpose = 'verification') {
             }
         }
     } else {
-        // SMTP not configured: print in console if non-production
+        // Neither Brevo nor SMTP configured: print in console if non-production
         if (process.env.NODE_ENV !== 'production') {
             console.log(`\n==================================================`);
             console.log(`[DEV OTP] Recipient: ${cleanEmail} | Purpose: ${purpose}`);
             console.log(`[DEV OTP] 6-Digit Code: >>> ${otp} <<< (Expires in 10 mins)`);
             console.log(`==================================================\n`);
         } else {
-            console.warn('[OTP] Warning: SMTP is not configured in production environment.');
+            console.warn('[OTP] Warning: Neither BREVO_API_KEY nor SMTP is configured in production environment.');
         }
     }
 
