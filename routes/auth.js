@@ -109,7 +109,7 @@ router.post('/signup', signupLimiter, async (req, res) => {
         // 5. Hash password with bcrypt rounds 12
         const hashedPassword = await bcrypt.hash(password, BCRYPT_ROUNDS);
 
-        // 6. Insert new user with email_verified = false
+        // 6. Insert new user immediately verified (no OTP required)
         const { data: insertedUser, error: insertErr } = await supabase
             .from('users')
             .insert([{
@@ -120,12 +120,12 @@ router.post('/signup', signupLimiter, async (req, res) => {
                 password: hashedPassword,
                 department: department ? department.trim() : null,
                 phone: phone ? phone.trim() : null,
-                email_verified: false,
+                email_verified: true,
                 failed_attempts: 0,
                 locked_until: null,
                 is_admin: false
             }])
-            .select('user_id, first_name, last_name, reg_no, email, email_verified')
+            .select('user_id, first_name, last_name, reg_no, email, is_admin')
             .single();
 
         if (insertErr) {
@@ -133,13 +133,28 @@ router.post('/signup', signupLimiter, async (req, res) => {
             throw insertErr;
         }
 
-        // 7. Send 6-digit OTP for email verification
-        await generateAndSendOtp(trimmedEmail, 'verification');
+        // 7. Issue JWT token immediately so the user is logged in right away
+        const token = jwt.sign(
+            {
+                user_id: insertedUser.user_id,
+                reg_no: insertedUser.reg_no,
+                is_admin: !!insertedUser.is_admin
+            },
+            process.env.JWT_SECRET,
+            { expiresIn: JWT_EXPIRY }
+        );
 
         res.status(201).json({
-            message: 'Account created! A 6-digit verification code has been sent to your college email.',
-            email: trimmedEmail,
-            requires_verification: true
+            message: 'Account created successfully!',
+            token,
+            user: {
+                user_id: insertedUser.user_id,
+                first_name: insertedUser.first_name,
+                last_name: insertedUser.last_name,
+                reg_no: insertedUser.reg_no,
+                email: insertedUser.email,
+                is_admin: !!insertedUser.is_admin
+            }
         });
     } catch (err) {
         console.error('Signup error:', err);
@@ -248,42 +263,38 @@ router.post('/forgot-password', otpLimiter, async (req, res) => {
     }
 });
 
-// ============ RESET PASSWORD ============
+// ============ RESET PASSWORD (DIRECT VIA REG_NO + EMAIL, NO OTP) ============
 router.post('/reset-password', otpLimiter, async (req, res) => {
     try {
-        const { email, otp, new_password, confirm_password } = req.body;
+        const { reg_no, email, new_password, confirm_password } = req.body;
 
-        if (!email || !otp || !new_password) {
-            return res.status(400).json({ error: 'Email, OTP code, and new password are required.' });
+        if (!reg_no || !email || !new_password) {
+            return res.status(400).json({ error: 'Registration number, email, and new password are required.' });
         }
 
         if (confirm_password && new_password !== confirm_password) {
             return res.status(400).json({ error: 'New password and confirmation password do not match.' });
         }
 
+        const trimmedRegNo = reg_no.trim();
         const trimmedEmail = email.trim().toLowerCase();
 
-        // Fetch user details for password validation
+        // Fetch user matching both registration number and email
         const { data: user, error: userErr } = await supabase
             .from('users')
             .select('user_id, reg_no, first_name, last_name, email')
+            .eq('reg_no', trimmedRegNo)
             .eq('email', trimmedEmail)
             .maybeSingle();
 
         if (userErr || !user) {
-            return res.status(400).json({ error: 'Invalid password reset request.' });
+            return res.status(400).json({ error: 'No account found matching this registration number and email.' });
         }
 
         // Validate password security
         const passValidation = validatePasswordSecurity(new_password);
         if (!passValidation.valid) {
             return res.status(400).json({ error: passValidation.error });
-        }
-
-        // Verify OTP
-        const otpResult = await verifyOtp(trimmedEmail, otp, 'password_reset');
-        if (!otpResult.success) {
-            return res.status(400).json({ error: otpResult.error });
         }
 
         // Hash new password with bcrypt rounds 12
@@ -336,15 +347,6 @@ router.post('/login', loginLimiter, async (req, res) => {
             const minutesLeft = Math.ceil((new Date(user.locked_until) - new Date()) / 60000);
             return res.status(403).json({
                 error: `Account is temporarily locked due to multiple failed login attempts. Please try again in ${minutesLeft} minute${minutesLeft === 1 ? '' : 's'}.`
-            });
-        }
-
-        // Check email verification status
-        if (!user.email_verified) {
-            return res.status(403).json({
-                error: 'Your college email is not verified. Please verify your email before logging in.',
-                email: user.email,
-                requires_verification: true
             });
         }
 

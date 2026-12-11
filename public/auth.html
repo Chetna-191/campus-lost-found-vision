@@ -413,9 +413,9 @@
             </div>
 
             <div class="field">
-              <label for="signupEmail">Official College Email</label>
+              <label for="signupEmail">Email Address</label>
               <input type="email" id="signupEmail" placeholder="aman.gupta@campus.edu" required autocomplete="email">
-              <div class="hint">A 6-digit OTP will be dispatched to this email</div>
+              <div class="hint">Used for account identification and recovery</div>
             </div>
 
             <div class="field">
@@ -442,7 +442,7 @@
               </div>
             </div>
 
-            <button type="submit" class="submit-btn" id="signupSubmitBtn">Verify &amp; Register</button>
+            <button type="submit" class="submit-btn" id="signupSubmitBtn">Create Account</button>
           </form>
 
           <p class="switch-line">Already registered? <a onclick="showPanel('login')">Back to Login</a></p>
@@ -472,26 +472,21 @@
           <p class="switch-line"><a onclick="showPanel('login')">&larr; Return to Login</a></p>
         </div>
 
-        <!-- 4. FORGOT PASSWORD PANEL -->
+        <!-- 4. FORGOT PASSWORD PANEL (DIRECT RESET, NO OTP) -->
         <div class="panel" id="forgotPanel">
           <h1 class="form-title">Reset Password</h1>
-          <p class="text-sub">Enter your registered college email or registration number to receive a reset code.</p>
+          <p class="text-sub">Enter your registration number and registered email to set a new password.</p>
           <div class="alert-msg" id="forgotAlert"></div>
 
-          <!-- Step 1: Request OTP -->
-          <form id="forgotReqForm" onsubmit="handleForgotRequest(event)">
+          <form id="forgotResetForm" onsubmit="handleResetPassword(event)">
             <div class="field">
-              <label for="forgotEmail">College Email or Registration Number</label>
-              <input type="text" id="forgotEmail" placeholder="student@campus.edu or RA..." required>
+              <label for="resetRegNo">Registration Number</label>
+              <input type="text" id="resetRegNo" placeholder="RA2411003010572" maxlength="15" required>
             </div>
-            <button type="submit" class="submit-btn" id="forgotReqBtn">Send Reset Code</button>
-          </form>
 
-          <!-- Step 2: Reset Form (Hidden initially) -->
-          <form id="forgotResetForm" style="display:none; margin-top:20px;" onsubmit="handleResetPassword(event)">
             <div class="field">
-              <label for="resetOtp">6-Digit Reset Code</label>
-              <input type="text" id="resetOtp" class="otp-input" placeholder="••••••" maxlength="6" required>
+              <label for="resetEmail">Registered Email</label>
+              <input type="email" id="resetEmail" placeholder="student@campus.edu" required>
             </div>
 
             <div class="field">
@@ -732,13 +727,23 @@ async function handleSignup(e) {
       throw new Error(data.error || 'Signup failed. Please try again.');
     }
 
-    openVerificationPanel(email, 'Account created! Please enter the 6-digit code sent to your email.');
+    if (data.token) {
+      localStorage.setItem('token', data.token);
+      localStorage.setItem('user', JSON.stringify(data.user));
+      showAlert('signupAlert', 'Account created! Redirecting to dashboard...', 'success');
+      setTimeout(() => {
+        window.location.href = '/dashboard.html';
+      }, 800);
+    } else {
+      showPanel('login');
+      showAlert('loginAlert', 'Account created! Please sign in.', 'success');
+    }
 
   } catch (err) {
     showAlert('signupAlert', err.message);
   } finally {
     btn.disabled = false;
-    btn.textContent = 'Verify & Register';
+    btn.textContent = 'Create Account';
   }
 }
 
@@ -813,57 +818,21 @@ async function resendVerificationOtp() {
   }
 }
 
-// ============ FORGOT PASSWORD FLOW ============
-let resetTargetEmail = '';
-
-async function handleForgotRequest(e) {
-  e.preventDefault();
-  hideAlert('forgotAlert');
-
-  const inputVal = document.getElementById('forgotEmail').value.trim();
-  const btn = document.getElementById('forgotReqBtn');
-
-  btn.disabled = true;
-  btn.textContent = 'Sending code...';
-
-  try {
-    const isReg = /^RA\d{13}$/i.test(inputVal);
-    const payload = isReg ? { reg_no: inputVal } : { email: inputVal };
-
-    const res = await fetch('/api/auth/forgot-password', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    });
-
-    const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data.error || 'Failed to process request.');
-    }
-
-    resetTargetEmail = data.email || inputVal;
-    showAlert('forgotAlert', data.message || 'Reset code sent if account exists.', 'info');
-
-    // Show reset inputs
-    document.getElementById('forgotReqForm').style.display = 'none';
-    document.getElementById('forgotResetForm').style.display = 'block';
-
-  } catch (err) {
-    showAlert('forgotAlert', err.message);
-  } finally {
-    btn.disabled = false;
-    btn.textContent = 'Send Reset Code';
-  }
-}
-
+// ============ FORGOT PASSWORD FLOW (NO OTP) ============
 async function handleResetPassword(e) {
   e.preventDefault();
   hideAlert('forgotAlert');
 
-  const otp = document.getElementById('resetOtp').value.trim();
+  const reg_no = document.getElementById('resetRegNo').value.trim().toUpperCase();
+  const email = document.getElementById('resetEmail').value.trim();
   const new_password = document.getElementById('resetNewPass').value;
   const confirm_password = document.getElementById('resetConfirmPass').value;
   const btn = document.getElementById('forgotResetBtn');
+
+  if (!/^RA\d{13}$/.test(reg_no)) {
+    showAlert('forgotAlert', 'Registration number must start with RA followed by 13 digits.');
+    return;
+  }
 
   if (new_password !== confirm_password) {
     showAlert('forgotAlert', 'New passwords do not match.');
@@ -888,8 +857,8 @@ async function handleResetPassword(e) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        email: resetTargetEmail,
-        otp,
+        reg_no,
+        email,
         new_password,
         confirm_password
       })
