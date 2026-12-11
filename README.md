@@ -48,40 +48,22 @@ Create a `.env` file in `campus-lostfound-backend/` based on `.env.example`:
 | `SUPABASE_KEY` | Supabase Anon or Service Role Key | `eyJh...` |
 | `JWT_SECRET` | Secret key for signing JWT tokens | `min_32_chars_random_secret` |
 | `DEMO_MODE` | Enables 1-click demo login & presentation toolbar | `false` (set `true` for demo) |
+| `REQUIRE_ROSTER` | Restrict signup to `students` roster whitelist | `false` (Open-to-All by default) |
 | `TEXT_IMAGE_MATCH_THRESHOLD` | Cosine similarity threshold for text-to-photo matching | `22` |
-| `SMTP_HOST` | SMTP server host (e.g., Gmail) | `smtp.gmail.com` |
+| `BREVO_API_KEY` | Optional Brevo HTTPS Email API key (for Render free tier) | *(optional)* |
+| `SMTP_HOST` | Optional SMTP server host (e.g., Gmail) | `smtp.gmail.com` |
 | `SMTP_PORT` | SMTP port | `587` |
 | `SMTP_SECURE` | Use SSL (`true` for 465, `false` for 587) | `false` |
-| `SMTP_USER` | Email address for sending OTPs | `campus.lostfound.service@gmail.com` |
+| `SMTP_USER` | Email address for sending emails | `your-account@gmail.com` |
 | `SMTP_PASS` | 16-character Gmail App Password | `xxxx xxxx xxxx xxxx` |
-| `SMTP_FROM` | Sender display name & email | `"Campus Lost & Found" <campus.lostfound.service@gmail.com>` |
+| `SMTP_FROM` | Sender display name & email | `"Campus Lost & Found" <your-account@gmail.com>` |
 
-### 📧 Production OTP Email Setup (Gmail App Password)
-In production (`NODE_ENV=production`), real 6-digit OTP emails are dispatched to students' college email addresses using Nodemailer over TLS/STARTTLS.
-
-To set up Gmail SMTP:
-1. Enable **2-Step Verification** on your Google Account:
-   - Go to [Google Account Security](https://myaccount.google.com/security).
-   - Turn on **2-Step Verification**.
-2. Generate an **App Password**:
-   - Go to [Google App Passwords](https://myaccount.google.com/apppasswords).
-   - App Name: `Campus Lost & Found`.
-   - Click **Create** to receive a 16-character password (e.g., `abcd efgh ijkl mnop`).
-3. Set the environment variables in your production host (or `.env`):
-   ```env
-   SMTP_HOST=smtp.gmail.com
-   SMTP_PORT=587
-   SMTP_SECURE=false
-   SMTP_USER=your-account@gmail.com
-   SMTP_PASS=abcdefghijklmnop
-   SMTP_FROM="Campus Lost & Found" <your-account@gmail.com>
-   ```
-
-> **Note on OTP in Development**: If SMTP credentials are not configured and `NODE_ENV != 'production'`, 6-digit OTP codes are logged directly to the server terminal:
-> ```
-> [DEV OTP] Recipient: student@campus.edu | Purpose: verification
-> [DEV OTP] 6-Digit Code: >>> 123456 <<< (Expires in 10 mins)
-> ```
+### 🔐 Authentication & Validation Rules (Current)
+- **Instant Signup (No OTP Required):** New accounts are activated immediately (`email_verified = true`) and receive a JWT session token right away.
+- **Open-to-All Mode:** Anyone with a valid `RA` + 13 digits registration number (e.g. `RA2411003010572`) and email can sign up. To restrict signups strictly to `students` in `roster.csv`, set `REQUIRE_ROSTER=true`.
+- **Direct Password Reset:** Users can reset forgotten passwords directly by matching their `reg_no` and `email`.
+- **Password Complexity Rule:** 8–64 characters, at least 1 uppercase letter, 1 lowercase letter, 1 digit, 1 special symbol, and no spaces.
+- *(Note: Render's Free Tier blocks outbound SMTP ports 25/465/587. If you re-enable email features in the future, `otpHelper.js` supports `BREVO_API_KEY` over HTTPS port 443.)*
 
 ---
 
@@ -182,7 +164,8 @@ A turnkey PowerShell script `scripts/start-ai.ps1` is provided to activate the P
    - Automatically detects and copies the public `https://<random-subdomain>.trycloudflare.com` URL to your clipboard.
 3. Keep this terminal open while using the application. Paste this URL as `AI_SERVICE_URL` in your Render configuration.
 
-#### Option B: Cloud Docker on Hugging Face Spaces
+#### Option B: Cloud Docker (`ai-service/Dockerfile` — Paid HF Space / VPS)
+> **Note:** Hugging Face Spaces now requires a paid plan for Docker/Gradio SDKs, and 512 MB free PaaS tiers cannot run PyTorch + YOLOv8 + CLIP (~1.5 GB RAM). Use **Option A (Cloudflare Tunnel)** for free demos, or deploy `ai-service/Dockerfile` to any 2 GB+ RAM Docker host / paid HF Space / Oracle Cloud Free VM.
 1. **Create Space**:
    - Go to [Hugging Face Spaces](https://huggingface.co/new-space).
    - Space Name: `campus-lostfound-ai`
