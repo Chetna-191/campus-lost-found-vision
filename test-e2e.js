@@ -7,7 +7,7 @@ async function testE2E() {
     console.log('--- Starting E2E Match Flow Test ---');
 
     // Step 1: Register Account 1 (Lost Reporter)
-    const randSuffix1 = Math.floor(10000000000000 + Math.random() * 90000000000000);
+    const randSuffix1 = Math.floor(1000000000000 + Math.random() * 9000000000000);
     const user1Reg = `RA${randSuffix1}`;
     const user1Email = `lost_student_${Date.now()}@campus.edu`;
     const user1Pass = 'Password123!';
@@ -38,7 +38,7 @@ async function testE2E() {
     const user1Id = login1Data.user?.user_id;
 
     // Step 2: Register Account 2 (Found Reporter)
-    const randSuffix2 = Math.floor(10000000000000 + Math.random() * 90000000000000);
+    const randSuffix2 = Math.floor(1000000000000 + Math.random() * 9000000000000);
     const user2Reg = `RA${randSuffix2}`;
     const user2Email = `found_student_${Date.now()}@campus.edu`;
     const user2Pass = 'Password123!';

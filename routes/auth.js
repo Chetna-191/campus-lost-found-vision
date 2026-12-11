@@ -8,7 +8,7 @@ const verifyToken = require('../middleware/auth');
 
 const router = express.Router();
 
-const REG_NO_REGEX = /^RA\d{14}$/;
+const REG_NO_REGEX = /^RA\d{13}$/;
 const BCRYPT_ROUNDS = 12;
 const JWT_EXPIRY = '1d';
 
@@ -51,10 +51,10 @@ router.post('/signup', signupLimiter, async (req, res) => {
         const trimmedFirstName = first_name.trim();
         const trimmedLastName = last_name.trim();
 
-        // 1. Validate reg_no format: Must start with "RA" followed by exactly 14 digits
+        // 1. Validate reg_no format: Must start with "RA" followed by exactly 13 digits
         if (!REG_NO_REGEX.test(trimmedRegNo)) {
             return res.status(400).json({ 
-                error: 'Invalid registration number format. Must start with "RA" followed by 14 digits (e.g. RA24110030105720).' 
+                error: 'Invalid registration number format. Must start with "RA" followed by 13 digits (e.g. RA2411003010572).' 
             });
         }
 
@@ -64,29 +64,31 @@ router.post('/signup', signupLimiter, async (req, res) => {
             return res.status(400).json({ error: passValidation.error });
         }
 
-        // 3. Roster whitelist verification: check if student exists in students table
-        const { data: studentRecord, error: rosterErr } = await supabase
-            .from('students')
-            .select('reg_no, name, college_email')
-            .eq('reg_no', trimmedRegNo)
-            .maybeSingle();
+        // 3. Optional Roster whitelist verification (enabled only when REQUIRE_ROSTER=true)
+        if (process.env.REQUIRE_ROSTER === 'true') {
+            const { data: studentRecord, error: rosterErr } = await supabase
+                .from('students')
+                .select('reg_no, name, college_email')
+                .eq('reg_no', trimmedRegNo)
+                .maybeSingle();
 
-        if (rosterErr) {
-            console.error('Roster lookup error:', rosterErr);
-            return res.status(500).json({ error: 'Database error verifying student roster record.' });
-        }
+            if (rosterErr) {
+                console.error('Roster lookup error:', rosterErr);
+                return res.status(500).json({ error: 'Database error verifying student roster record.' });
+            }
 
-        if (!studentRecord) {
-            return res.status(400).json({
-                error: 'Registration number not found in official campus enrollment roster. Contact campus administration if this is an error.'
-            });
-        }
+            if (!studentRecord) {
+                return res.status(400).json({
+                    error: 'Registration number not found in official campus enrollment roster. Contact campus administration if this is an error.'
+                });
+            }
 
-        // Verify college email matches roster
-        if (studentRecord.college_email.trim().toLowerCase() !== trimmedEmail) {
-            return res.status(400).json({
-                error: 'Email does not match the official college email assigned to this registration number.'
-            });
+            // Verify college email matches roster
+            if (studentRecord.college_email.trim().toLowerCase() !== trimmedEmail) {
+                return res.status(400).json({
+                    error: 'Email does not match the official college email assigned to this registration number.'
+                });
+            }
         }
 
         // 4. Check if registration number or email is already registered

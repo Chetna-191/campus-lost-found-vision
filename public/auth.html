@@ -376,8 +376,8 @@
           <form id="loginForm" onsubmit="handleLogin(event)">
             <div class="field">
               <label for="loginReg">Registration Number</label>
-              <input type="text" id="loginReg" placeholder="RA24110030105720" maxlength="16" required autocomplete="username">
-              <div class="hint" id="loginRegHint">Format: RA + 14 digits</div>
+              <input type="text" id="loginReg" placeholder="RA2411003010572" maxlength="15" required autocomplete="username">
+              <div class="hint" id="loginRegHint">Format: RA + 13 digits</div>
             </div>
 
             <div class="field">
@@ -408,8 +408,8 @@
 
             <div class="field">
               <label for="signupReg">Registration Number</label>
-              <input type="text" id="signupReg" placeholder="RA24110030105720" maxlength="16" required>
-              <div class="hint" id="signupRegHint">Must match your campus roster ID</div>
+              <input type="text" id="signupReg" placeholder="RA2411003010572" maxlength="15" required>
+              <div class="hint" id="signupRegHint">Format: RA + 13 digits</div>
             </div>
 
             <div class="field">
@@ -566,8 +566,8 @@ const loginRegHint = document.getElementById('loginRegHint');
 loginRegInput.addEventListener('input', () => {
   const val = loginRegInput.value.toUpperCase().trim();
   loginRegInput.value = val;
-  const valid = /^RA\d{0,14}$/.test(val);
-  loginRegHint.textContent = valid ? 'Format: RA + 14 digits' : 'Must start with RA followed by 14 digits';
+  const valid = /^RA\d{0,13}$/.test(val);
+  loginRegHint.textContent = valid ? 'Format: RA + 13 digits' : 'Must start with RA followed by 13 digits';
   loginRegHint.classList.toggle('error', !valid && val.length > 0);
 });
 
@@ -577,8 +577,8 @@ const signupRegHint = document.getElementById('signupRegHint');
 signupRegInput.addEventListener('input', () => {
   const val = signupRegInput.value.toUpperCase().trim();
   signupRegInput.value = val;
-  const valid = /^RA\d{0,14}$/.test(val);
-  signupRegHint.textContent = valid ? 'Format: RA + 14 digits' : 'Must start with RA followed by 14 digits';
+  const valid = /^RA\d{0,13}$/.test(val);
+  signupRegHint.textContent = valid ? 'Format: RA + 13 digits' : 'Must start with RA followed by 13 digits';
   signupRegHint.classList.toggle('error', !valid && val.length > 0);
 });
 
@@ -632,8 +632,8 @@ async function handleLogin(e) {
   const password = document.getElementById('loginPassword').value;
   const btn = document.getElementById('loginSubmitBtn');
 
-  if (!/^RA\d{14}$/.test(reg_no)) {
-    showAlert('loginAlert', 'Registration number must start with RA followed by 14 digits.');
+  if (!/^RA\d{13}$/.test(reg_no)) {
+    showAlert('loginAlert', 'Registration number must start with RA followed by 13 digits.');
     return;
   }
 
@@ -694,8 +694,8 @@ async function handleSignup(e) {
   const first_name = nameParts[0] || fullName;
   const last_name = nameParts.slice(1).join(' ') || '';
 
-  if (!/^RA\d{14}$/.test(reg_no)) {
-    showAlert('signupAlert', 'Registration number must start with RA followed by 14 digits.');
+  if (!/^RA\d{13}$/.test(reg_no)) {
+    showAlert('signupAlert', 'Registration number must start with RA followed by 13 digits.');
     return;
   }
 
@@ -710,7 +710,7 @@ async function handleSignup(e) {
   }
 
   btn.disabled = true;
-  btn.textContent = 'Verifying roster...';
+  btn.textContent = 'Creating account...';
 
   try {
     const res = await fetch('/api/auth/signup', {
@@ -827,7 +827,7 @@ async function handleForgotRequest(e) {
   btn.textContent = 'Sending code...';
 
   try {
-    const isReg = /^RA\d{14}$/i.test(inputVal);
+    const isReg = /^RA\d{13}$/i.test(inputVal);
     const payload = isReg ? { reg_no: inputVal } : { email: inputVal };
 
     const res = await fetch('/api/auth/forgot-password', {
