@@ -3,7 +3,7 @@ const BASE_URL = 'http://127.0.0.1:5050';
 async function testProfileAndAuth() {
     console.log('=== Testing Profile & Change Password APIs ===');
 
-    const randSuffix = Math.floor(10000000000000 + Math.random() * 90000000000000);
+    const randSuffix = Math.floor(1000000000000 + Math.random() * 9000000000000);
     const regNo = `RA${randSuffix}`;
     const initialPass = 'InitialPass1!';
 
